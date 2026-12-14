@@ -15,33 +15,15 @@ import java.util.List;
  * relacionadas aos itens dos pedidos.
  *
  * Realiza validações, verifica os relacionamentos
- * com pedidos e produtos do cardápio e coordena
- * as operações do repositório.
+ * com pedidos e produtos do cardápio e calcula
+ * automaticamente os subtotais dos itens.
  */
 public class ItensPedidoService {
 
-    /**
-     * Repositório responsável pelo armazenamento dos itens.
-     */
     private final ItensPedidoRepository repository;
-
-    /**
-     * Repositório responsável pelo acesso aos pedidos.
-     */
     private final PedidoRepository pedidoRepository;
-
-    /**
-     * Repositório responsável pelo acesso ao cardápio.
-     */
     private final CardapioRepository cardapioRepository;
 
-    /**
-     * Construtor responsável por receber as dependências.
-     *
-     * @param repository repositório dos itens dos pedidos
-     * @param pedidoRepository repositório dos pedidos
-     * @param cardapioRepository repositório do cardápio
-     */
     public ItensPedidoService(
             ItensPedidoRepository repository,
             PedidoRepository pedidoRepository,
@@ -60,23 +42,18 @@ public class ItensPedidoService {
 
     /**
      * Cadastra um novo item em um pedido.
-     *
-     * @param item objeto contendo os dados do item
+     * O subtotal é calculado automaticamente.
      */
     public void cadastrarItemPedido(ItensPedido item) {
         validarItem(item);
         validarRelacionamentos(item);
+        calcularSubtotal(item);
 
         repository.cadastrarItemPedido(item);
     }
 
     /**
      * Retorna todos os itens dos pedidos cadastrados.
-     *
-     * Complementa os dados de cada item com o nome
-     * e o preço atual do produto no cardápio.
-     *
-     * @return lista contendo os itens dos pedidos
      */
     public List<ItensPedido> listarItensPedido() {
         List<ItensPedido> lista = repository.listarItensPedido();
@@ -90,9 +67,6 @@ public class ItensPedidoService {
 
     /**
      * Busca um item utilizando seu identificador.
-     *
-     * @param id identificador do item
-     * @return item encontrado ou null caso não exista
      */
     public ItensPedido buscarPorId(int id) {
         if (id <= 0) {
@@ -111,8 +85,7 @@ public class ItensPedidoService {
 
     /**
      * Atualiza os dados de um item cadastrado.
-     *
-     * @param item objeto contendo os novos dados
+     * O subtotal é recalculado automaticamente.
      */
     public void alterarItensPedido(ItensPedido item) {
         if (item == null || item.getId() <= 0) {
@@ -127,14 +100,13 @@ public class ItensPedidoService {
 
         validarItem(item);
         validarRelacionamentos(item);
+        calcularSubtotal(item);
 
         repository.alterarItensPedido(item);
     }
 
     /**
      * Remove um item utilizando seu identificador.
-     *
-     * @param id identificador do item
      */
     public void excluirItensPedido(int id) {
         if (id <= 0) {
@@ -151,10 +123,7 @@ public class ItensPedidoService {
     }
 
     /**
-     * Remove todos os itens relacionados
-     * a um determinado pedido.
-     *
-     * @param idPedido identificador do pedido
+     * Remove todos os itens relacionados a um pedido.
      */
     public void removerItensPedido(int idPedido) {
         validarPedido(idPedido);
@@ -164,12 +133,7 @@ public class ItensPedidoService {
 
     /**
      * Salva novamente todos os itens de um pedido.
-     *
-     * Valida todos os itens antes de substituir
-     * os dados anteriormente armazenados.
-     *
-     * @param idPedido identificador do pedido
-     * @param lista lista contendo os novos itens
+     * Os subtotais são calculados automaticamente.
      */
     public void salvarItensPedido(int idPedido, List<ItensPedido> lista) {
         validarPedido(idPedido);
@@ -191,6 +155,7 @@ public class ItensPedidoService {
 
             validarItem(item);
             validarRelacionamentos(item);
+            calcularSubtotal(item);
 
             novosItens.add(item);
         }
@@ -200,8 +165,6 @@ public class ItensPedidoService {
 
     /**
      * Valida os dados obrigatórios de um item.
-     *
-     * @param item item que será validado
      */
     private void validarItem(ItensPedido item) {
         if (item == null) {
@@ -223,19 +186,10 @@ public class ItensPedidoService {
             throw new IllegalArgumentException(
                     "A quantidade deve ser maior que zero.");
         }
-
-        if (Double.isNaN(item.getSubtotal())
-                || Double.isInfinite(item.getSubtotal())
-                || item.getSubtotal() < 0) {
-            throw new IllegalArgumentException(
-                    "Informe um subtotal válido.");
-        }
     }
 
     /**
      * Verifica se o pedido e o produto relacionados existem.
-     *
-     * @param item item que terá seus relacionamentos verificados
      */
     private void validarRelacionamentos(ItensPedido item) {
         validarPedido(item.getIdPedido());
@@ -248,8 +202,6 @@ public class ItensPedidoService {
 
     /**
      * Verifica se o pedido informado existe.
-     *
-     * @param idPedido identificador do pedido
      */
     private void validarPedido(int idPedido) {
         if (idPedido <= 0) {
@@ -267,9 +219,6 @@ public class ItensPedidoService {
 
     /**
      * Busca um produto no cardápio pelo identificador.
-     *
-     * @param idCardapio identificador do produto
-     * @return produto encontrado ou null
      */
     private Cardapio buscarProduto(int idCardapio) {
         for (Cardapio produto : cardapioRepository.listarTodos()) {
@@ -282,10 +231,33 @@ public class ItensPedidoService {
     }
 
     /**
+     * Calcula o subtotal usando a quantidade
+     * e o preço cadastrado no cardápio.
+     */
+    private void calcularSubtotal(ItensPedido item) {
+        Cardapio produto = buscarProduto(item.getIdCardapio());
+
+        if (produto == null) {
+            throw new IllegalArgumentException(
+                    "Produto do cardápio não encontrado.");
+        }
+
+        double preco = produto.getPreco();
+
+        if (Double.isNaN(preco) || Double.isInfinite(preco)
+                || preco < 0) {
+            throw new IllegalArgumentException(
+                    "O preço do produto é inválido.");
+        }
+
+        item.setNomeProduto(produto.getNome());
+        item.setPrecoProduto(preco);
+        item.setSubtotal(item.getQuantidade() * preco);
+    }
+
+    /**
      * Preenche o nome e o preço do produto
      * utilizando os dados atuais do cardápio.
-     *
-     * @param item item que receberá os dados do produto
      */
     private void preencherDadosProduto(ItensPedido item) {
         Cardapio produto = buscarProduto(item.getIdCardapio());
